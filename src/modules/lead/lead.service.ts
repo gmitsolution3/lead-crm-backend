@@ -786,6 +786,7 @@ const updateLead = async (
     lastContactedAt?: number | null;
     whatsapp?: string | null;
     note?: string;
+    resolveFollowUp?: boolean;
     callCount?: number;
     incrementCallCount?: boolean;
     groupId?: string;
@@ -824,8 +825,15 @@ const updateLead = async (
     }
   }
   if (payload.priority !== undefined) updateFields.priority = payload.priority;
-  if (payload.followUpDate !== undefined)
+  if (payload.followUpDate !== undefined) {
     updateFields.followUpDate = payload.followUpDate;
+  } else if (
+    payload.resolveFollowUp ||
+    (payload.status &&
+      ["converted", "not_interested", "invalid"].includes(payload.status))
+  ) {
+    updateFields.followUpDate = null;
+  }
   if (payload.dealValue !== undefined)
     updateFields.dealValue = Number(payload.dealValue) || 0;
   if (payload.lastContactedAt !== undefined)
