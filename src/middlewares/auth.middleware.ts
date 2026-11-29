@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { fromNodeHeaders } from "better-auth/node";
 import { NextFunction, Request, Response } from "express";
 import { auth } from "../config/auth";
@@ -24,12 +25,11 @@ export const authenticate = async (
       });
     }
 
-    if (!session.user.emailVerified) {
+    if ((session.user as any).banned) {
       return res.status(403).json({
         success: false,
         statusCode: 403,
-        message:
-          "Please verify your email before accessing this resource",
+        message: "Your account has been suspended by an administrator",
       });
     }
 
@@ -39,4 +39,37 @@ export const authenticate = async (
   } catch (error) {
     next(error);
   }
+};
+
+/**
+ * Allows either a valid Better Auth session OR a matching `x-extension-token`
+ * header (for Chrome Extension lead-sync endpoints).
+ */
+export const authenticateOrExtension = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+) => {
+  const configuredKey = process.env.EXTENSION_API_KEY;
+  const rawHeader = req.headers["x-extension-token"];
+  const providedKey = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+
+  if (configuredKey && providedKey) {
+    const expectedBuf = Buffer.from(configuredKey, "utf8");
+    const providedBuf = Buffer.from(providedKey, "utf8");
+    if (
+      expectedBuf.length === providedBuf.length &&
+      crypto.timingSafeEqual(expectedBuf, providedBuf)
+    ) {
+      req.user = {
+        id: "chrome_extension",
+        name: "Chrome Extension",
+        email: "",
+        role: "moderator",
+      } as any;
+      return next();
+    }
+  }
+
+  return authenticate(req, res, next);
 };
