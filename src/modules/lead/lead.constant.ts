@@ -46,3 +46,20 @@ export function isMeaningfulContactStatus(status?: string): boolean {
   if (!status) return false;
   return (MEANINGFUL_CONTACT_STATUSES as readonly string[]).includes(status);
 }
+
+/**
+ * Statuses that require a mandatory activity/call note when transitioning into them.
+ * Excludes 'uncontacted' and 'invalid'.
+ */
+export const NOTE_REQUIRED_STATUSES = [
+  "called",
+  "call_later",
+  "interested",
+  "not_interested",
+  "converted",
+] as const;
+
+export function isNoteRequiredForStatus(status?: string): boolean {
+  if (!status) return false;
+  return (NOTE_REQUIRED_STATUSES as readonly string[]).includes(status);
+}

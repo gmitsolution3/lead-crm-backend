@@ -4,6 +4,7 @@ import { searchGroupService } from "../searchGroup/searchGroup.service";
 import { AppError } from "../../utils/AppError";
 import {
   isMeaningfulContactStatus,
+  isNoteRequiredForStatus,
   isStatusTransitionAllowed,
 } from "./lead.constant";
 import {
@@ -784,6 +785,7 @@ const updateLead = async (
     updatedBy?: { userId?: string; name?: string; email?: string };
     lastContactedAt?: number | null;
     whatsapp?: string | null;
+    note?: string;
     callCount?: number;
     incrementCallCount?: boolean;
     groupId?: string;
@@ -799,6 +801,16 @@ const updateLead = async (
       throw new AppError(
         400,
         `Invalid status transition from "${currentStatus}" to "${payload.status}".`
+      );
+    }
+    if (
+      payload.status !== currentStatus &&
+      isNoteRequiredForStatus(payload.status) &&
+      (!payload.note || !payload.note.trim())
+    ) {
+      throw new AppError(
+        400,
+        `An activity note is required when updating status to "${payload.status.replace("_", " ")}".`
       );
     }
     updateFields.status = payload.status;
@@ -831,6 +843,23 @@ const updateLead = async (
   }
 
   const updateOp: any = { $set: updateFields };
+  if (payload.note && payload.note.trim()) {
+    const noteId =
+      typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `note-${now}-${Math.random().toString(36).slice(2, 9)}`;
+    updateOp.$push = {
+      notes: {
+        noteId,
+        content: payload.note.trim(),
+        createdAt: now,
+        createdBy: actor || {},
+      },
+    };
+    if (!payload.lastContactedAt) {
+      updateFields.lastContactedAt = now;
+    }
+  }
   if (payload.incrementCallCount) {
     updateOp.$inc = { callCount: 1 };
     if (!payload.lastContactedAt) {

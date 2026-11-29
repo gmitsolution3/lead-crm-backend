@@ -61,6 +61,7 @@ export const updateLeadValidationSchema = z.object({
     followUpDate: z.number().nullable().optional(),
     dealValue: z.number().optional(),
     whatsapp: z.string().nullable().optional(),
+    note: z.string().optional(),
     assignedTo: z
       .object({
         userId: z.string().optional(),

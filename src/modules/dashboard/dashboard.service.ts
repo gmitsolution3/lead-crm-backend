@@ -203,6 +203,8 @@ const getAdminDashboardData = async (
   const endOfToday = startOfToday + 86400000 - 1;
   const startOfYesterday = startOfToday - 86400000;
   const endOfYesterday = startOfToday - 1;
+  const startOfTomorrow = endOfToday + 1;
+  const endOfTomorrow = startOfTomorrow + 86400000 - 1;
 
   const bucketConfigs = buildTimeframeBucketConfigs(timeframe, now);
 
@@ -788,6 +790,8 @@ const getModeratorDashboardData = async (
   const endOfToday = startOfToday + 86400000 - 1;
   const startOfYesterday = startOfToday - 86400000;
   const endOfYesterday = startOfToday - 1;
+  const startOfTomorrow = endOfToday + 1;
+  const endOfTomorrow = startOfTomorrow + 86400000 - 1;
 
   const userFilter = userId
     ? {
@@ -855,11 +859,11 @@ const getModeratorDashboardData = async (
           },
         ],
 
-        // 6. Today's Due Follow-Up Calls (Moderator-specific: only leads dealt by / assigned to this moderator)
+        // 6. Today's Due Follow-Up Calls (strictly scheduled for today, moderator-scoped)
         todayFollowUps: [
           {
             $match: {
-              followUpDate: { $lte: endOfToday, $ne: null },
+              followUpDate: { $gte: startOfToday, $lte: endOfToday },
               status: { $nin: ["converted", "not_interested", "invalid"] },
               ...(userId
                 ? {
@@ -875,6 +879,46 @@ const getModeratorDashboardData = async (
           { $limit: 20 },
         ],
 
+        // 6b. Upcoming Follow-Up Calls (Tomorrow)
+        upcomingFollowUps: [
+          {
+            $match: {
+              followUpDate: { $gte: startOfTomorrow, $lte: endOfTomorrow },
+              status: { $nin: ["converted", "not_interested", "invalid"] },
+              ...(userId
+                ? {
+                    $or: [
+                      { "lastContactedBy.userId": userId },
+                      { "assignedTo.userId": userId },
+                    ],
+                  }
+                : {}),
+            },
+          },
+          { $sort: { followUpDate: 1 } },
+          { $limit: 20 },
+        ],
+
+        // 6c. Yesterday's & Unresolved Overdue Follow-Ups
+        yesterdayFollowUps: [
+          {
+            $match: {
+              followUpDate: { $lte: endOfYesterday, $ne: null },
+              status: { $nin: ["converted", "not_interested", "invalid"] },
+              ...(userId
+                ? {
+                    $or: [
+                      { "lastContactedBy.userId": userId },
+                      { "assignedTo.userId": userId },
+                    ],
+                  }
+                : {}),
+            },
+          },
+          { $sort: { followUpDate: -1 } },
+          { $limit: 20 },
+        ],
+
         // 7. Priority Uncontacted Hot Prospects
         hotProspects: [
           {
@@ -884,7 +928,7 @@ const getModeratorDashboardData = async (
               $or: [{ website: "" }, { website: null }, { website: { $exists: false } }],
             },
           },
-          { $limit: 4 },
+          { $limit: 20 },
         ],
 
         // 8. Recent Leads
@@ -951,10 +995,11 @@ const getModeratorDashboardData = async (
 
   // Enrich Follow-Ups with real-time indicators
   const nowMs = Date.now();
-  const todayFollowUps = (raw.todayFollowUps || []).map((lead: any) => {
+  const enrichFollowUp = (lead: any) => {
     const ts = Number(lead.followUpDate);
     const isOverdue = ts < nowMs;
     const isDueNow = Math.abs(ts - nowMs) <= 1000 * 60 * 30; // within 30 min
+    const isYesterday = ts >= startOfYesterday && ts <= endOfYesterday;
     const callNotes = lead.notes || [];
     const lastCallNote = callNotes[callNotes.length - 1] || null;
 
@@ -963,9 +1008,14 @@ const getModeratorDashboardData = async (
       followUpTs: ts,
       isOverdue,
       isDueNow,
+      isYesterday,
       lastCallNote,
     };
-  });
+  };
+
+  const todayFollowUps = (raw.todayFollowUps || []).map(enrichFollowUp);
+  const upcomingFollowUps = (raw.upcomingFollowUps || []).map(enrichFollowUp);
+  const yesterdayFollowUps = (raw.yesterdayFollowUps || []).map(enrichFollowUp);
 
   const totalLeads = Object.values(stageStats).reduce((acc, curr) => acc + curr, 0);
 
@@ -1005,6 +1055,8 @@ const getModeratorDashboardData = async (
     },
     totalLeads,
     todayFollowUps,
+    upcomingFollowUps,
+    yesterdayFollowUps,
     hotProspects: raw.hotProspects || [],
     recentLeads: raw.recentLeads || [],
   };

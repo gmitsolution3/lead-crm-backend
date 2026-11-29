@@ -146,6 +146,8 @@ export interface TModeratorDashboardResponse {
   };
   totalLeads: number;
   todayFollowUps: any[];
+  upcomingFollowUps: any[];
+  yesterdayFollowUps: any[];
   hotProspects: any[];
   recentLeads: any[];
 }
