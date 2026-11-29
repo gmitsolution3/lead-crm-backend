@@ -1,4 +1,6 @@
 export type TAdminTimeframe = "7d" | "1m" | "3m" | "6m" | "1y";
+export type TModeratorPerformanceTimeframe = "today" | TAdminTimeframe;
+export type TPerformanceRating = "good" | "average" | "below_average";
 
 export interface TTrendBucket {
   key: string;
@@ -149,5 +151,51 @@ export interface TModeratorDashboardResponse {
   upcomingFollowUps: any[];
   yesterdayFollowUps: any[];
   hotProspects: any[];
+  recentLeads: any[];
+}
+
+export interface TAdminModeratorPerformanceResponse {
+  moderator: {
+    userId: string;
+    name: string;
+    email: string;
+    createdAt: string | null;
+    banned: boolean;
+  };
+  timeframe: TModeratorPerformanceTimeframe;
+  performanceRating: TPerformanceRating;
+  today: {
+    target: number;
+    meaningfulContacts: number;
+    attempts: number;
+    reachRate: number;
+    progressPercent: number;
+    isTargetMet: boolean;
+  };
+  periodSummary: {
+    totalPeriodTarget: number;
+    totalMeaningful: number;
+    totalAttempts: number;
+    reachRate: number;
+    targetCompletionRate: number;
+    daysTargetMet: number;
+    totalActiveBuckets: number;
+  };
+  outcomeBreakdown: {
+    called: number;
+    callLater: number;
+    interested: number;
+    converted: number;
+    notInterested: number;
+    invalid: number;
+    wonDealValue: number;
+    upcomingFollowUps: number;
+    overdueFollowUps: number;
+  };
+  trend: {
+    timeframe: TModeratorPerformanceTimeframe;
+    maxBucketValue: number;
+    buckets: TTrendBucket[];
+  };
   recentLeads: any[];
 }

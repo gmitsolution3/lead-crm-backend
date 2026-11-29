@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import { MEANINGFUL_CONTACT_STATUSES } from "../lead/lead.constant";
 import { LeadModel } from "../lead/lead.model";
 import { SearchGroupModel } from "../searchGroup/searchGroup.model";
@@ -8,8 +9,11 @@ import {
 } from "../settings/settings.service";
 import {
   TAdminDashboardResponse,
+  TAdminModeratorPerformanceResponse,
   TAdminTimeframe,
   TModeratorDashboardResponse,
+  TModeratorPerformanceTimeframe,
+  TPerformanceRating,
   TTrendBucket,
 } from "./dashboard.types";
 
@@ -420,7 +424,7 @@ const getAdminDashboardData = async (
     LeadModel.db
       .collection("user")
       .find({ role: "moderator", banned: { $ne: true } })
-      .project({ createdAt: 1 })
+      .project({ _id: 1, id: 1, name: 1, email: 1, createdAt: 1 })
       .toArray(),
   ]);
 
@@ -635,9 +639,10 @@ const getAdminDashboardData = async (
     metric4Sub = `Benchmark: ${periodBenchmark} / month`;
   }
 
-  // Moderator Leaderboard formatting with per-moderator multi-metric targets
-  const moderatorLeaderboard = (raw.moderatorTouchesToday || []).map(
-    (item: {
+  // Moderator Leaderboard formatting (include ALL active moderators, even with 0 touches today)
+  const touchesByUserId = new Map<
+    string,
+    {
       _id: string;
       name: string;
       email: string;
@@ -645,7 +650,35 @@ const getAdminDashboardData = async (
       meaningfulContactsToday: number;
       qualifiedToday: number;
       convertedToday: number;
-    }) => {
+    }
+  >();
+  (raw.moderatorTouchesToday || []).forEach((item: any) => {
+    touchesByUserId.set(String(item._id), item);
+  });
+
+  // Merge active moderators from user collection so 0-touch moderators appear too
+  const mergedLeaderboardMap = new Map<string, any>();
+  activeModerators.forEach((mod: any) => {
+    const uid = String(mod.id || mod._id);
+    const touch = touchesByUserId.get(uid);
+    mergedLeaderboardMap.set(uid, {
+      _id: uid,
+      name: mod.name || touch?.name || "Moderator",
+      email: mod.email || touch?.email || "",
+      attemptsToday: touch?.attemptsToday || 0,
+      meaningfulContactsToday: touch?.meaningfulContactsToday || 0,
+      qualifiedToday: touch?.qualifiedToday || 0,
+      convertedToday: touch?.convertedToday || 0,
+    });
+  });
+  touchesByUserId.forEach((touch, uid) => {
+    if (!mergedLeaderboardMap.has(uid) && uid !== "unassigned") {
+      mergedLeaderboardMap.set(uid, touch);
+    }
+  });
+
+  const moderatorLeaderboard = Array.from(mergedLeaderboardMap.values()).map(
+    (item) => {
       const attempts = item.attemptsToday || 0;
       const contacts = item.meaningfulContactsToday || 0;
       const qualified = item.qualifiedToday || 0;
@@ -1062,7 +1095,302 @@ const getModeratorDashboardData = async (
   };
 };
 
+const getAdminModeratorPerformance = async (
+  userId: string,
+  timeframe: TModeratorPerformanceTimeframe = "7d",
+): Promise<TAdminModeratorPerformanceResponse> => {
+  const settings = await settingsService.getSettings();
+  const dailyTarget = settings.dailyApproachTarget || 25;
+  const now = new Date();
+  const nowMs = now.getTime();
+
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    0,
+    0,
+    0,
+    0,
+  ).getTime();
+  const endOfToday = startOfToday + 86400000 - 1;
+
+  // Fetch moderator profile from Better Auth 'user' collection
+  const userQuery: any = { $or: [{ id: userId }] };
+  if (Types.ObjectId.isValid(userId)) {
+    userQuery.$or.push({ _id: new Types.ObjectId(userId) });
+  }
+  const userDoc = await LeadModel.db.collection("user").findOne(userQuery);
+
+  const createdDate = userDoc?.createdAt
+    ? userDoc.createdAt instanceof Date
+      ? userDoc.createdAt
+      : new Date(userDoc.createdAt)
+    : null;
+  const effectiveJoinStart = createdDate
+    ? new Date(
+        createdDate.getFullYear(),
+        createdDate.getMonth(),
+        createdDate.getDate(),
+        0,
+        0,
+        0,
+        0,
+      ).getTime()
+    : 0;
+
+  // Build buckets based on timeframe
+  const bucketConfigs: BucketConfig[] =
+    timeframe === "today"
+      ? [
+          {
+            key: "today_0",
+            label: "Today",
+            subLabel: now.toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+            }),
+            start: startOfToday,
+            end: endOfToday,
+            isCurrent: true,
+          },
+        ]
+      : buildTimeframeBucketConfigs(timeframe, now);
+
+  const periodStart = bucketConfigs[0].start;
+  const periodEnd = bucketConfigs[bucketConfigs.length - 1].end;
+
+  const userFilter = {
+    $or: [
+      { "lastContactedBy.userId": userId },
+      { "assignedTo.userId": userId },
+      { "notes.createdBy.userId": userId },
+    ],
+  };
+
+  const bucketFacets: Record<string, any[]> = {};
+  bucketConfigs.forEach((b) => {
+    bucketFacets[b.key] = [
+      { $match: buildMeaningfulContactMatch(b.start, b.end) },
+      { $count: "count" },
+    ];
+  });
+
+  const [aggregationResult] = await LeadModel.aggregate([
+    { $match: userFilter },
+    {
+      $facet: {
+        todayMeaningful: [
+          { $match: buildMeaningfulContactMatch(startOfToday, endOfToday) },
+          { $count: "count" },
+        ],
+        todayAttempts: [
+          { $match: buildAttemptMatch(startOfToday, endOfToday) },
+          { $count: "count" },
+        ],
+        periodMeaningful: [
+          { $match: buildMeaningfulContactMatch(periodStart, periodEnd) },
+          { $count: "count" },
+        ],
+        periodAttempts: [
+          { $match: buildAttemptMatch(periodStart, periodEnd) },
+          { $count: "count" },
+        ],
+        outcomeBreakdown: [
+          { $match: buildAttemptMatch(periodStart, periodEnd) },
+          {
+            $group: {
+              _id: "$status",
+              count: { $sum: 1 },
+              dealValueSum: { $sum: { $ifNull: ["$dealValue", 0] } },
+            },
+          },
+        ],
+        upcomingFollowUps: [
+          {
+            $match: {
+              followUpDate: { $gt: nowMs, $ne: null },
+              status: { $nin: ["converted", "not_interested", "invalid"] },
+            },
+          },
+          { $count: "count" },
+        ],
+        overdueFollowUps: [
+          {
+            $match: {
+              followUpDate: { $lte: nowMs, $ne: null },
+              status: { $nin: ["converted", "not_interested", "invalid"] },
+            },
+          },
+          { $count: "count" },
+        ],
+        recentLeads: [
+          { $match: buildAttemptMatch(periodStart, periodEnd) },
+          { $sort: { updatedAt: -1 } },
+          { $limit: 10 },
+        ],
+        ...bucketFacets,
+      },
+    },
+  ]);
+
+  const raw = aggregationResult || {};
+
+  // Today metrics
+  const todayTarget = getTargetForDate(
+    startOfToday,
+    settings.targetHistory,
+    dailyTarget,
+  );
+  const todayMeaningful = raw.todayMeaningful?.[0]?.count ?? 0;
+  const todayAttempts = raw.todayAttempts?.[0]?.count ?? 0;
+  const todayReachRate =
+    todayAttempts > 0 ? Math.round((todayMeaningful / todayAttempts) * 100) : 0;
+  const todayProgressPercent = Math.min(
+    100,
+    Math.round((todayMeaningful / (todayTarget || 1)) * 100),
+  );
+
+  // Outcome breakdown
+  let called = 0;
+  let callLater = 0;
+  let interested = 0;
+  let converted = 0;
+  let notInterested = 0;
+  let invalid = 0;
+  let wonDealValue = 0;
+
+  (raw.outcomeBreakdown || []).forEach(
+    (item: { _id: string; count: number; dealValueSum: number }) => {
+      if (item._id === "called") called += item.count;
+      if (item._id === "call_later") callLater += item.count;
+      if (item._id === "interested") interested += item.count;
+      if (item._id === "converted") {
+        converted += item.count;
+        wonDealValue += item.dealValueSum || 0;
+      }
+      if (item._id === "not_interested") notInterested += item.count;
+      if (item._id === "invalid") invalid += item.count;
+    },
+  );
+
+  // Build trend buckets (excluding days before moderator joined from target denominator)
+  const buckets: TTrendBucket[] = bucketConfigs.map((b) => {
+    const count = raw[b.key]?.[0]?.count || 0;
+    const isBeforeJoin = effectiveJoinStart > 0 && b.end < effectiveJoinStart;
+
+    let bucketTarget = 0;
+    if (!isBeforeJoin) {
+      const baseDayTarget = getTargetForDate(
+        b.start,
+        settings.targetHistory,
+        dailyTarget,
+      );
+      if (timeframe === "today" || timeframe === "7d" || timeframe === "1m") {
+        bucketTarget = baseDayTarget;
+      } else if (timeframe === "3m") {
+        bucketTarget = baseDayTarget * 5;
+      } else {
+        bucketTarget = baseDayTarget * 22;
+      }
+    }
+
+    const progressPercent =
+      bucketTarget > 0 ? Math.round((count / bucketTarget) * 100) : count > 0 ? 100 : 0;
+    const metTarget = bucketTarget > 0 ? count >= bucketTarget : false;
+    const tooltipText =
+      bucketTarget > 0
+        ? `${b.label}: ${count} / ${bucketTarget} meaningful (${progressPercent}% • ${metTarget ? "Goal Met" : "Below Goal"})`
+        : `${b.label}: Not active yet`;
+
+    return {
+      key: b.key,
+      label: b.label,
+      subLabel: b.subLabel,
+      count,
+      target: bucketTarget,
+      progressPercent,
+      metTarget,
+      isCurrent: b.isCurrent,
+      tooltipText,
+    };
+  });
+
+  const activeBuckets = buckets.filter((b) => b.target > 0);
+  const totalPeriodTarget = activeBuckets.reduce((acc, b) => acc + b.target, 0);
+  const totalMeaningful = raw.periodMeaningful?.[0]?.count ?? 0;
+  const totalAttempts = raw.periodAttempts?.[0]?.count ?? 0;
+  const reachRate =
+    totalAttempts > 0 ? Math.round((totalMeaningful / totalAttempts) * 100) : 0;
+  const targetCompletionRate =
+    totalPeriodTarget > 0
+      ? Math.round((totalMeaningful / totalPeriodTarget) * 100)
+      : 0;
+  const daysTargetMet = activeBuckets.filter((b) => b.metTarget).length;
+
+  let performanceRating: TPerformanceRating = "below_average";
+  if (targetCompletionRate >= 85) {
+    performanceRating = "good";
+  } else if (targetCompletionRate >= 50) {
+    performanceRating = "average";
+  }
+
+  const maxBucketValue = Math.max(
+    todayTarget * 1.3,
+    ...buckets.map((b) => b.count),
+    ...buckets.map((b) => b.target),
+    1,
+  );
+
+  return {
+    moderator: {
+      userId,
+      name: userDoc?.name || "Moderator",
+      email: userDoc?.email || "",
+      createdAt: createdDate ? createdDate.toISOString() : null,
+      banned: Boolean(userDoc?.banned),
+    },
+    timeframe,
+    performanceRating,
+    today: {
+      target: todayTarget,
+      meaningfulContacts: todayMeaningful,
+      attempts: todayAttempts,
+      reachRate: todayReachRate,
+      progressPercent: todayProgressPercent,
+      isTargetMet: todayMeaningful >= todayTarget,
+    },
+    periodSummary: {
+      totalPeriodTarget,
+      totalMeaningful,
+      totalAttempts,
+      reachRate,
+      targetCompletionRate,
+      daysTargetMet,
+      totalActiveBuckets: activeBuckets.length,
+    },
+    outcomeBreakdown: {
+      called,
+      callLater,
+      interested,
+      converted,
+      notInterested,
+      invalid,
+      wonDealValue,
+      upcomingFollowUps: raw.upcomingFollowUps?.[0]?.count ?? 0,
+      overdueFollowUps: raw.overdueFollowUps?.[0]?.count ?? 0,
+    },
+    trend: {
+      timeframe,
+      maxBucketValue,
+      buckets,
+    },
+    recentLeads: raw.recentLeads || [],
+  };
+};
+
 export const dashboardService = {
   getAdminDashboardData,
+  getAdminModeratorPerformance,
   getModeratorDashboardData,
 };
