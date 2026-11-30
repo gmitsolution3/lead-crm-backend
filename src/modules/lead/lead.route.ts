@@ -13,6 +13,7 @@ import {
   importLeadsValidationSchema,
   knownLeadsQueryValidationSchema,
   saveLeadValidationSchema,
+  updateLeadNoteValidationSchema,
   updateLeadValidationSchema,
 } from "./lead.validation";
 
@@ -82,12 +83,13 @@ router.post(
   leadController.addLeadNote,
 );
 
-// Delete note from lead timeline
-router.delete(
+// Update note in lead timeline
+router.patch(
   "/:leadId/notes/:noteId",
   authenticate,
   authorize(["admin", "moderator"]),
-  leadController.deleteLeadNote,
+  validateRequest(updateLeadNoteValidationSchema),
+  leadController.updateLeadNote,
 );
 
 // Import multiple leads (e.g. CSV import)

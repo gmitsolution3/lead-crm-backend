@@ -956,29 +956,22 @@ const addLeadNote = async (
   return updated;
 };
 
-const deleteLeadNote = async (
+const updateLeadNote = async (
   leadId: string,
   noteId: string,
-  groupId?: string,
+  content: string,
 ): Promise<any | null> => {
   const now = Date.now();
-  const updated = await LeadModel.findOneAndUpdate(
-    { leadId },
+  return LeadModel.findOneAndUpdate(
+    { leadId, "notes.noteId": noteId },
     {
-      $pull: { notes: { noteId } },
-      $set: { updatedAt: now },
+      $set: {
+        "notes.$.content": content,
+        updatedAt: now,
+      },
     },
     { new: true },
   );
-
-  if (groupId) {
-    await SearchGroupModel.updateOne(
-      { groupId },
-      { $set: { updatedAt: now } },
-    );
-  }
-
-  return updated;
 };
 
 const getKnownLeadsForQuery = async (query?: string): Promise<TKnownLeads> => {
@@ -1212,7 +1205,7 @@ export const leadService = {
   saveLead,
   updateLead,
   addLeadNote,
-  deleteLeadNote,
+  updateLeadNote,
   getKnownLeadsForQuery,
   deleteLead,
   deleteSearchGroup,

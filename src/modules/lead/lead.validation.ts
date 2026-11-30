@@ -100,6 +100,16 @@ export const addLeadNoteValidationSchema = z.object({
   }),
 });
 
+export const updateLeadNoteValidationSchema = z.object({
+  params: z.object({
+    leadId: z.string(),
+    noteId: z.string(),
+  }),
+  body: z.object({
+    content: z.string().min(1, "Note content cannot be empty"),
+  }),
+});
+
 export const knownLeadsQueryValidationSchema = z.object({
   query: z.object({
     query: z.string().optional(),

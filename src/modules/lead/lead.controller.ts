@@ -83,16 +83,25 @@ const addLeadNote = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
-const deleteLeadNote = catchAsync(async (req: Request, res: Response) => {
+const updateLeadNote = catchAsync(async (req: Request, res: Response) => {
   const leadId = req.params.leadId as string;
   const noteId = req.params.noteId as string;
-  const groupId = req.query.groupId as string | undefined;
-  const result = await leadService.deleteLeadNote(leadId, noteId, groupId);
+  const result = await leadService.updateLeadNote(leadId, noteId, req.body.content);
+
+  if (!result) {
+    sendResponse(res, {
+      statusCode: httpStatus.NOT_FOUND,
+      success: false,
+      message: "Lead or note not found",
+      data: null,
+    });
+    return;
+  }
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
-    message: "Note deleted successfully",
+    message: "Note updated successfully",
     data: result,
   });
 });
@@ -165,7 +174,7 @@ export const leadController = {
   saveLead,
   updateLead,
   addLeadNote,
-  deleteLeadNote,
+  updateLeadNote,
   getKnownLeadsForQuery,
   deleteLead,
   deleteSearchGroup,
