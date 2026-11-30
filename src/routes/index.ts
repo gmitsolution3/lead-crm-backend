@@ -4,6 +4,7 @@ import leadRoutes from "../modules/lead/lead.route";
 import searchGroupRoutes from "../modules/searchGroup/searchGroup.route";
 import settingsRoutes from "../modules/settings/settings.route";
 import dashboardRoutes from "../modules/dashboard/dashboard.route";
+import emailQueueRoutes from "../modules/emailQueue/emailQueue.route";
 
 const router = Router();
 
@@ -30,6 +31,10 @@ const moduleRoutes: {
   {
     path: "/dashboard",
     route: dashboardRoutes,
+  },
+  {
+    path: "/email-queue",
+    route: emailQueueRoutes,
   },
 ];
 
