@@ -36,8 +36,6 @@ const getAdminDashboardData = async (
   const endOfToday = startOfToday + 86400000 - 1;
   const startOfYesterday = startOfToday - 86400000;
   const endOfYesterday = startOfToday - 1;
-  const startOfTomorrow = endOfToday + 1;
-  const endOfTomorrow = startOfTomorrow + 86400000 - 1;
 
   const bucketConfigs = buildTimeframeBucketConfigs(timeframe, now);
 
@@ -645,7 +643,6 @@ const getModeratorDashboardData = async (
   userId?: string,
 ): Promise<TModeratorDashboardResponse> => {
   const settings = await settingsService.getSettings();
-  const dailyTarget = settings.dailyApproachTarget || 25;
   const now = new Date();
 
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();

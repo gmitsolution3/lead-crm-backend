@@ -15,8 +15,6 @@ import {
   TSearchGroupDocument,
   TGetLeadsQuery,
   TPaginatedLeadsResponse,
-  TGetSearchGroupsQuery,
-  TPaginatedSearchGroupsResponse,
 } from "./lead.types";
 
 export function normalizeUrl(url: string): string {
