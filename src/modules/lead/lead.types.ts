@@ -31,7 +31,9 @@ export type TLead = {
   source: string;
   name: string;
   phone: string;
+  additionalPhones?: string[];
   email: string;
+  additionalEmails?: string[];
   website: string;
   address?: string;
   facebook?: string;
@@ -71,7 +73,9 @@ export type TLeadResponse = {
   source: string;
   name: string;
   phone: string;
+  additionalPhones?: string[];
   email: string;
+  additionalEmails?: string[];
   website: string;
   address?: string;
   facebook?: string;

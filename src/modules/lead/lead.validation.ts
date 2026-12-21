@@ -60,6 +60,13 @@ export const updateLeadValidationSchema = z.object({
     priority: z.enum(["low", "medium", "high"]).optional(),
     followUpDate: z.number().nullable().optional(),
     dealValue: z.number().optional(),
+    name: z.string().min(1).optional(),
+    phone: z.string().optional(),
+    additionalPhones: z.array(z.string()).optional(),
+    email: z.string().optional(),
+    additionalEmails: z.array(z.string()).optional(),
+    website: z.string().optional(),
+    address: z.string().optional(),
     whatsapp: z.string().nullable().optional(),
     note: z.string().optional(),
     assignedTo: z

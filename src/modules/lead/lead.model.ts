@@ -56,9 +56,17 @@ const leadSchema = new Schema<TLeadDocument>(
       type: String,
       default: "",
     },
+    additionalPhones: {
+      type: [String],
+      default: [],
+    },
     email: {
       type: String,
       default: "",
+    },
+    additionalEmails: {
+      type: [String],
+      default: [],
     },
     website: {
       type: String,

@@ -782,6 +782,13 @@ const updateLead = async (
     lastContactedBy?: { userId?: string; name?: string; email?: string };
     updatedBy?: { userId?: string; name?: string; email?: string };
     lastContactedAt?: number | null;
+    name?: string;
+    phone?: string;
+    additionalPhones?: string[];
+    email?: string;
+    additionalEmails?: string[];
+    website?: string;
+    address?: string;
     whatsapp?: string | null;
     note?: string;
     resolveFollowUp?: boolean;
@@ -838,6 +845,24 @@ const updateLead = async (
     updateFields.lastContactedAt = payload.lastContactedAt;
   if (payload.whatsapp !== undefined)
     updateFields.whatsapp = payload.whatsapp ?? "";
+  if (payload.name !== undefined && payload.name.trim())
+    updateFields.name = payload.name.trim();
+  if (payload.phone !== undefined)
+    updateFields.phone = payload.phone.trim();
+  if (payload.additionalPhones !== undefined)
+    updateFields.additionalPhones = Array.from(
+      new Set(payload.additionalPhones.map((p) => p.trim()).filter(Boolean)),
+    );
+  if (payload.email !== undefined)
+    updateFields.email = payload.email.trim();
+  if (payload.additionalEmails !== undefined)
+    updateFields.additionalEmails = Array.from(
+      new Set(payload.additionalEmails.map((e) => e.trim()).filter(Boolean)),
+    );
+  if (payload.website !== undefined)
+    updateFields.website = payload.website.trim();
+  if (payload.address !== undefined)
+    updateFields.address = payload.address.trim();
 
   // Automatically assign moderator/admin as dealt by when updating info
   const actor = payload.updatedBy || payload.assignedTo || payload.lastContactedBy;
