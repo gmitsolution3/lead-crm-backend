@@ -10,3 +10,17 @@ export const transporter = nodemailer.createTransport({
     pass: process.env.SMTP_PASS,
   },
 });
+
+const extractEmailAddress = (raw?: string): string => {
+  const value = (raw || "").trim();
+  const match = value.match(/<([^>]+)>/);
+  return match ? match[1].trim() : value;
+};
+
+export const getSmtpFromEmail = (): string =>
+  extractEmailAddress(process.env.SMTP_FROM) ||
+  extractEmailAddress(process.env.SMTP_USER) ||
+  "noreply@example.com";
+
+export const getSmtpFrom = (displayName = "GM Lead CRM"): string =>
+  `"${displayName}" <${getSmtpFromEmail()}>`;

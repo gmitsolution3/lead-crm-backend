@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { transporter } from "../../config/mail";
+import { getSmtpFrom, transporter } from "../../config/mail";
 import { LeadModel } from "../lead/lead.model";
 import { EmailQueueModel } from "./emailQueue.model";
 
@@ -26,7 +26,7 @@ export const processPendingQueue = async (batchId?: string) => {
     for (const item of items) {
       try {
         await transporter.sendMail({
-          from: process.env.SMTP_FROM || process.env.SMTP_USER,
+          from: getSmtpFrom("GM IT Solution"),
           to: item.to,
           subject: item.subject,
           text: item.body,
