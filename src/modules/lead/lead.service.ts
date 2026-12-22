@@ -525,7 +525,13 @@ const getLeads = async (
     source: lead.source,
     name: lead.name,
     phone: lead.phone,
+    additionalPhones: Array.isArray(lead.additionalPhones)
+      ? lead.additionalPhones
+      : [],
     email: lead.email,
+    additionalEmails: Array.isArray(lead.additionalEmails)
+      ? lead.additionalEmails
+      : [],
     website: lead.website,
     address: lead.address,
     facebook: lead.facebook,
