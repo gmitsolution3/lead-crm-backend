@@ -497,14 +497,28 @@ const getLeads = async (
   ] = await Promise.all([
     LeadModel.aggregate(pipeline),
     LeadModel.countDocuments(groupScope),
-    LeadModel.countDocuments({
-      ...groupScope,
-      $or: [
-        { website: "" },
-        { website: null },
-        { website: { $exists: false } },
-      ],
-    }),
+    LeadModel.countDocuments(
+      Object.keys(groupScope).length > 0
+        ? {
+            $and: [
+              groupScope,
+              {
+                $or: [
+                  { website: "" },
+                  { website: null },
+                  { website: { $exists: false } },
+                ],
+              },
+            ],
+          }
+        : {
+            $or: [
+              { website: "" },
+              { website: null },
+              { website: { $exists: false } },
+            ],
+          },
+    ),
     LeadModel.countDocuments({ ...groupScope, status: "interested" }),
     LeadModel.countDocuments({
       ...groupScope,
